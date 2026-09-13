@@ -181,13 +181,24 @@ func TestFetchStaple_NoOCSP(t *testing.T) {
 
 func TestFetchStaple_InvalidPEM(t *testing.T) {
 	tmp := t.TempDir() + "/bad.pem"
-	os.WriteFile(tmp, []byte("not a pem"), 0644)
+	if err := os.WriteFile(tmp, []byte("not a pem"), 0644); err != nil {
+		t.Fatalf("write invalid PEM: %v", err)
+	}
 
 	client := New(Config{})
 
 	_, err := client.FetchStaple(context.Background(), WithPEMPaths([]string{tmp}))
-	if err == nil {
-		t.Fatalf("expected error for invalid PEM")
+	if err == nil || err.Error() != "need at least leaf and issuer certificates" {
+		t.Fatalf("expected invalid PEM error, got %v", err)
+	}
+}
+
+func TestExecuteWithRetry_InvalidURL(t *testing.T) {
+	client := New(Config{})
+
+	_, err := client.executeWithRetry(context.Background(), "http://[::1", nil)
+	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("create OCSP request")) {
+		t.Fatalf("expected request creation error, got %v", err)
 	}
 }
 

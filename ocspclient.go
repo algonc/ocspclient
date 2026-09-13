@@ -225,13 +225,16 @@ func (c *Client) executeWithRetry(ctx context.Context, url string, body []byte) 
 	var lastErr error
 	for attempt := 0; attempt < c.cfg.MaxRetries; attempt++ {
 
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+		if err != nil {
+			return nil, fmt.Errorf("create OCSP request: %w", err)
+		}
 		req.Header.Set("Content-Type", "application/ocsp-request")
 		req.Header.Set("Accept", "application/ocsp-response")
 
 		resp, err := c.httpClient.Do(req)
 		if err == nil && resp.StatusCode == http.StatusOK {
-			defer resp.Body.Close()
+			defer func() { _ = resp.Body.Close() }()
 			return io.ReadAll(resp.Body)
 		}
 
@@ -239,7 +242,8 @@ func (c *Client) executeWithRetry(ctx context.Context, url string, body []byte) 
 			lastErr = err
 		} else {
 			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
-			resp.Body.Close()
+			_, _ = io.CopyN(io.Discard, resp.Body, 2<<10)
+			_ = resp.Body.Close()
 		}
 
 		backoff := c.cfg.BaseBackoff * time.Duration(1<<attempt)
