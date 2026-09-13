@@ -21,6 +21,8 @@ import (
 	"golang.org/x/crypto/ocsp"
 )
 
+const responseBodyDrainLimit = 2 << 10
+
 type httpClient interface {
 	Do(req *http.Request) (*http.Response, error)
 }
@@ -242,8 +244,7 @@ func (c *Client) executeWithRetry(ctx context.Context, url string, body []byte) 
 			lastErr = err
 		} else {
 			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
-			_, _ = io.CopyN(io.Discard, resp.Body, 2<<10)
-			_ = resp.Body.Close()
+			drainAndClose(resp.Body)
 		}
 
 		backoff := c.cfg.BaseBackoff * time.Duration(1<<attempt)
@@ -258,6 +259,11 @@ func (c *Client) executeWithRetry(ctx context.Context, url string, body []byte) 
 	}
 
 	return nil, fmt.Errorf("OCSP failed after retries: %w", lastErr)
+}
+
+func drainAndClose(body io.ReadCloser) {
+	defer func() { _ = body.Close() }()
+	_, _ = io.Copy(io.Discard, io.LimitReader(body, responseBodyDrainLimit))
 }
 
 func (c *Client) validate(resp *ocsp.Response, leaf *x509.Certificate) error {
