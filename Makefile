@@ -1,4 +1,4 @@
-# Copyright (c) 2025 André Gonçalves. All rights reserved.
+# Copyright (c) 2025 Andre Goncalves. All rights reserved.
 # Use of this source code is governed by the MIT License that can be found in the LICENSE file.
 
 
